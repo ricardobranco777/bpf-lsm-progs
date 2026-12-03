@@ -28,6 +28,18 @@ $ find /opt -name \*sandbox -perm /06000
 Thunderbird shares Firefox's Gecko/toolkit sandbox code and has no
 equivalent fallback, so it degrades the same way.
 
+Qt WebEngine (Chromium-based, used by Qt apps such as KMail) also use
+unprivileged user namespaces first.  It doesn't ship a setuid sandbox,
+but you can point it at one from a Chrome or Chromium install with the
+`CHROME_DEVEL_SANDBOX` environment variable:
+
+```sh
+export CHROME_DEVEL_SANDBOX=/opt/google/chrome/chrome-sandbox
+```
+
+See
+https://doc-snapshots.qt.io/qtwebengine/qtwebengine-platform-notes.html#sandboxing-support
+
 Check the application's own diagnostics after loading this program rather
 than assuming graceful degradation. Firefox's `about:support` and
 Thunderbird's *Help → Troubleshooting Information* show the active
