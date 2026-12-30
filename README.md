@@ -110,6 +110,10 @@ also carry `bpf_printk` output from anything else on the system using
 the trace pipe. To disable the logging entirely instead, build with
 `make LOGGING=0`.
 
+`userns=` is the inode number of the user namespace of the process, as in
+`/proc/PID/ns/user` and `lsns -t user`. The initial user namespace is
+always `4026531837`.
+
 ```sh
 make -C init install
 ```

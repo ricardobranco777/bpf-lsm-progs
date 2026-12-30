@@ -162,6 +162,7 @@ static __always_inline void log_deny(int family, int type, int protocol)
 	gid_t gid = uid_gid >> 32;
 	struct task_struct *task = bpf_get_current_task_btf();
 	pid_t ppid = BPF_CORE_READ(task, real_parent, tgid);
+	unsigned int userns = BPF_CORE_READ(task, cred, user_ns, ns.inum);
 	char comm[16], pcomm[16];
 
 	bpf_get_current_comm(&comm, sizeof(comm));
@@ -171,8 +172,10 @@ static __always_inline void log_deny(int family, int type, int protocol)
 
 	/* Keep comm & pcomm last so they can't spoof previous fields. */
 	bpf_printk("socket_create_restrict: denied family=%d type=%d protocol=%d "
-		   "pid=%d uid=%d gid=%d ppid=%d cgroup=%llu pcomm=%s comm=%s",
-		   family, type, protocol, bpf_get_current_pid_tgid() >> 32,
+		   "userns=%u pid=%d uid=%d gid=%d ppid=%d cgroup=%llu "
+		   "pcomm=%s comm=%s",
+		   family, type, protocol, userns,
+		   bpf_get_current_pid_tgid() >> 32,
 		   uid, gid, ppid, bpf_get_current_cgroup_id(), pcomm, comm);
 #endif
 }
