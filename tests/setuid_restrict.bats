@@ -38,6 +38,19 @@ setup() {
 	check_eperm "$rc" "$err"
 }
 
+# open(O_TMPFILE, S_ISUID) must be blocked (file_open hook)
+@test "open(O_TMPFILE, S_ISUID) as non-root ($mode)" {
+	command -v python3 >/dev/null 2>&1 || skip "python3 not present"
+	err=$(python3 -c '
+import os, sys
+os.close(os.open(sys.argv[1], os.O_TMPFILE | os.O_WRONLY, 0o4755))
+' /var/tmp 2>&1) && rc=0 || rc=$?
+	if [[ $err == *"Operation not supported"* ]]; then
+		skip "O_TMPFILE not supported on /var/tmp"
+	fi
+	check_eperm "$rc" "$err"
+}
+
 # chmod(S_ISGID) on a directory must be allowed (path_chmod hook exempts
 # directories from the S_ISGID check -- it only sets the group-inherit bit
 # for new entries, no privilege escalation).

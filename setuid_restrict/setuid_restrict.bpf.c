@@ -10,6 +10,7 @@
 #define S_ISGID	0002000
 #define S_IFMT	0170000
 #define S_IFDIR	0040000
+#define __O_TMPFILE	020000000
 
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
 
@@ -88,4 +89,19 @@ int BPF_PROG(setuid_restrict_mknod, const struct path *dir,
 	     struct dentry *dentry, umode_t mode, unsigned int dev, int ret)
 {
 	return deny_setuid_mode("setuid_restrict.mknod", mode, false, ret);
+}
+
+/*
+ * open(O_TMPFILE): setuid/setgid in initial mode. vfs_tmpfile() does not call
+ * inode_create, and linkat() can name the file later. Always a regular file.
+ */
+SEC("lsm/file_open")
+int BPF_PROG(setuid_restrict_tmpfile, struct file *file, int ret)
+{
+	if (ret != 0 || !(file->f_flags & __O_TMPFILE))
+		return ret;
+
+	umode_t imode = BPF_CORE_READ(file, f_inode, i_mode);
+
+	return deny_setuid_mode("setuid_restrict.tmpfile", imode, false, ret);
 }
