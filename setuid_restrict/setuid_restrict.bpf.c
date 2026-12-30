@@ -5,6 +5,7 @@
 #include <bpf/bpf_tracing.h>
 #include "common.bpf.h"
 
+#define CAP_FSETID	4
 #define EPERM	1
 #define S_ISUID	0004000
 #define S_ISGID	0002000
@@ -14,10 +15,13 @@
 
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
 
-static __always_inline void log_deny(const char *prog, uid_t uid, gid_t gid,
-				      umode_t mode, bool is_dir)
+static __always_inline void log_deny(const char *prog, umode_t mode,
+				      bool is_dir, bool nested, bool privileged)
 {
 #if LOGGING
+	__u64 uid_gid = bpf_get_current_uid_gid();
+	uid_t uid = uid_gid;
+	gid_t gid = uid_gid >> 32;
 	struct task_struct *task = bpf_get_current_task_btf();
 	pid_t ppid = BPF_CORE_READ(task, real_parent, tgid);
 	char comm[16], pcomm[16];
@@ -28,9 +32,10 @@ static __always_inline void log_deny(const char *prog, uid_t uid, gid_t gid,
 	sanitize_comm(pcomm, sizeof(pcomm));
 
 	/* Keep comm & pcomm last so they can't spoof previous fields. */
-	bpf_printk("%s: denied mode=%x dir=%d "
+	bpf_printk("%s: denied mode=%x dir=%d nested=%d privileged=%d "
 		   "pid=%d uid=%d gid=%d ppid=%d cgroup=%llu pcomm=%s comm=%s",
-		   prog, mode, is_dir, bpf_get_current_pid_tgid() >> 32,
+		   prog, mode, is_dir, nested, privileged,
+		   bpf_get_current_pid_tgid() >> 32,
 		   uid, gid, ppid, bpf_get_current_cgroup_id(), pcomm, comm);
 #endif
 }
@@ -45,13 +50,20 @@ static __always_inline int deny_setuid_mode(const char *prog, umode_t mode,
 	if (!(mode & forbidden))
 		return 0;
 
-	__u64 uid_gid = bpf_get_current_uid_gid();
-	uid_t uid = uid_gid;
-	gid_t gid = uid_gid >> 32;
-	if (uid == 0)
+	/*
+	 * Exempt CAP_FSETID in the init user namespace, not real UID 0:
+	 * smbd and proftpd keep real UID 0 when they act for a client.
+	 */
+	struct task_struct *task = bpf_get_current_task_btf();
+	const struct cred *cred = BPF_CORE_READ(task, cred);
+	kernel_cap_t cap_eff = BPF_CORE_READ(cred, cap_effective);
+	bool nested = BPF_CORE_READ(cred, user_ns, level) != 0;
+	bool privileged = cap_eff.val & (1ULL << CAP_FSETID);
+
+	if (!nested && privileged)
 		return 0;
 
-	log_deny(prog, uid, gid, mode, is_dir);
+	log_deny(prog, mode, is_dir, nested, privileged);
 	return -EPERM;
 }
 

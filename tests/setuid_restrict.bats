@@ -6,7 +6,7 @@ load common
 if [ "${LOADED:-0}" = 1 ]; then mode="loaded"; else mode="unloaded"; fi
 
 setup() {
-	skip_if_root "policy exempts uid 0"
+	skip_if_root "policy exempts CAP_FSETID"
 }
 
 # chmod(S_ISUID) must be blocked (path_chmod hook)
